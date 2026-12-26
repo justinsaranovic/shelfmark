@@ -58,10 +58,12 @@ export const SignupForm = ({
   requiresInviteCode,
   requiresEmail,
 }: SignupFormProps) => {
+  // The first field gets focus: the invite code when one is asked for, else the username.
+  const inviteCodeRef = useRef<HTMLInputElement>(null);
   const usernameRef = useRef<HTMLInputElement>(null);
 
   useMountEffect(() => {
-    usernameRef.current?.focus();
+    (inviteCodeRef.current ?? usernameRef.current)?.focus();
   });
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -92,6 +94,7 @@ export const SignupForm = ({
           id="signup_invite_code"
           label="Invite code"
           type="text"
+          ref={inviteCodeRef}
           autoComplete="off"
           disabled={isLoading}
           required
