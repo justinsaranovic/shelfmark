@@ -203,6 +203,21 @@ def hardcover_sync_settings() -> list[SettingsField]:
             ),
             default=False,
         ),
+        CheckboxField(
+            key="AUTO_DOWNLOAD_USER_REQUESTS",
+            label="Include requests made in Shelfmark",
+            description=(
+                "Also auto-download book requests users make by searching in Shelfmark, "
+                "whatever metadata provider found the book, not only Hardcover ones. A new "
+                "request is searched as soon as it is made, and again each sync cycle while "
+                "it stays pending. The same request policy applies: a Request Book user's "
+                "request is only fulfilled with the option above on, and a request for a "
+                "release the user picked is never swapped for another. The download goes out "
+                "as the requesting user, with their own delivery settings. Needs automatic "
+                "downloads to be on."
+            ),
+            default=False,
+        ),
         OrderableListField(
             key="AUTO_DOWNLOAD_SOURCE_PRIORITY",
             label="Audiobook source priority",
