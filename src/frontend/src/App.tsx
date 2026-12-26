@@ -304,11 +304,15 @@ function App() {
     oidcButtonLabel,
     hideLocalAuth,
     oidcAutoRedirect,
+    signupEnabled,
+    signupRequiresInviteCode,
+    signupRequiresEmail,
     loginError,
     isLoggingIn,
     setIsAuthenticated,
     refreshAuth,
     handleLogin,
+    handleSignup,
     handleLogout,
   } = useAuth({
     showToast,
@@ -3057,6 +3061,17 @@ function App() {
                 oidcButtonLabel={oidcButtonLabel}
                 hideLocalAuth={hideLocalAuth}
                 oidcAutoRedirect={oidcAutoRedirect}
+                signup={
+                  signupEnabled
+                    ? {
+                        requiresInviteCode: signupRequiresInviteCode,
+                        requiresEmail: signupRequiresEmail,
+                        onSubmit: (details) => {
+                          void handleSignup(details);
+                        },
+                      }
+                    : null
+                }
               />
             )
           }

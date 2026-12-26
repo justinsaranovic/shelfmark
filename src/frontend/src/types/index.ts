@@ -376,6 +376,18 @@ export interface AuthResponse {
   oidc_button_label?: string;
   hide_local_auth?: boolean;
   oidc_auto_redirect?: boolean;
+  signup_enabled?: boolean;
+  signup_requires_invite_code?: boolean;
+  signup_requires_email?: boolean;
+}
+
+export interface SignupDetails {
+  username: string;
+  password: string;
+  email: string;
+  display_name: string;
+  invite_code: string;
+  remember_me: boolean;
 }
 
 export interface ActingAsUserSelection {

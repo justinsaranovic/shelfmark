@@ -188,6 +188,42 @@ def security_settings() -> list[SettingsField]:
             ],
             default="user",
         ),
+        _auth_field(
+            CheckboxField,
+            "builtin",
+            key="SELF_SIGNUP_ENABLED",
+            label="Allow Self Sign-Up",
+            description=(
+                "Show a Create Account link on the login page so people can make their own "
+                "account, with the User role. Needs an invite code, an email allowlist, or "
+                "both below; with neither set nobody can sign up. For sign-in through an "
+                "identity provider instead, use OIDC with Auto-Provision Users."
+            ),
+            default=False,
+        ),
+        _auth_field(
+            PasswordField,
+            "builtin",
+            key="SELF_SIGNUP_INVITE_CODE",
+            label="Sign-Up Invite Code",
+            description=(
+                "Anyone signing up must enter this code. Share it with the people you invite, "
+                "and change it to stop new sign-ups with the old one."
+            ),
+            bound_to=(),
+        ),
+        _auth_field(
+            TagListField,
+            "builtin",
+            key="SELF_SIGNUP_ALLOWED_EMAILS",
+            label="Sign-Up Email Allowlist",
+            description=(
+                "Only these email addresses may sign up; @example.com allows a whole domain. "
+                "When set, an email address is required to sign up. Leave empty to allow any "
+                "address (the invite code must then be set)."
+            ),
+            default=[],
+        ),
     ]
 
     fields.append(

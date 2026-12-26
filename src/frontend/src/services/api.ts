@@ -3,6 +3,7 @@ import type {
   StatusData,
   AppConfig,
   LoginCredentials,
+  SignupDetails,
   AuthResponse,
   ReleaseSource,
   ReleasesResponse,
@@ -50,6 +51,7 @@ const API = {
   setPriority: `${API_BASE}/queue`,
   config: `${API_BASE}/config`,
   login: `${API_BASE}/auth/login`,
+  register: `${API_BASE}/auth/register`,
   logout: `${API_BASE}/auth/logout`,
   authCheck: `${API_BASE}/auth/check`,
   settings: `${API_BASE}/settings`,
@@ -751,6 +753,13 @@ export const login = async (credentials: LoginCredentials): Promise<AuthResponse
   return fetchJSON<AuthResponse>(API.login, {
     method: 'POST',
     body: JSON.stringify(credentials),
+  });
+};
+
+export const register = async (details: SignupDetails): Promise<AuthResponse> => {
+  return fetchJSON<AuthResponse>(API.register, {
+    method: 'POST',
+    body: JSON.stringify(details),
   });
 };
 

@@ -1000,6 +1000,9 @@ How long to keep completed/failed downloads in the queue display.
 | `PROXY_AUTH_ADMIN_GROUP_HEADER` | Optional: header your proxy uses to pass user groups/roles. | string | `X-Auth-Groups` |
 | `PROXY_AUTH_ADMIN_GROUP_NAME` | Optional: users in this group are treated as admins. Leave blank to skip group-based admin detection. | string | _empty string_ |
 | `PROXY_AUTH_DEFAULT_ROLE` | Role for users the proxy authenticates for the first time when no admin group is configured. The first account is always an admin so the instance is never left without one. | string (choice) | `user` |
+| `SELF_SIGNUP_ENABLED` | Show a Create Account link on the login page so people can make their own account, with the User role. Needs an invite code, an email allowlist, or both below; with neither set nobody can sign up. For sign-in through an identity provider instead, use OIDC with Auto-Provision Users. | boolean | `false` |
+| `SELF_SIGNUP_INVITE_CODE` | Anyone signing up must enter this code. Share it with the people you invite, and change it to stop new sign-ups with the old one. | string (secret) | _none_ |
+| `SELF_SIGNUP_ALLOWED_EMAILS` | Only these email addresses may sign up; @example.com allows a whole domain. When set, an email address is required to sign up. Leave empty to allow any address (the invite code must then be set). | string (comma-separated) | _empty list_ |
 | `OIDC_DISCOVERY_URL` | OpenID Connect discovery endpoint URL. Usually ends with /.well-known/openid-configuration. | string | _none_ |
 | `OIDC_CLIENT_ID` | OAuth2 client ID from your identity provider. | string | _none_ |
 | `OIDC_CLIENT_SECRET` | OAuth2 client secret from your identity provider. | string (secret) | _none_ |
@@ -1070,6 +1073,33 @@ Role for users the proxy authenticates for the first time when no admin group is
 - **Type:** string (choice)
 - **Default:** `user`
 - **Options:** `user` (User), `admin` (Admin)
+
+#### `SELF_SIGNUP_ENABLED`
+
+**Allow Self Sign-Up**
+
+Show a Create Account link on the login page so people can make their own account, with the User role. Needs an invite code, an email allowlist, or both below; with neither set nobody can sign up. For sign-in through an identity provider instead, use OIDC with Auto-Provision Users.
+
+- **Type:** boolean
+- **Default:** `false`
+
+#### `SELF_SIGNUP_INVITE_CODE`
+
+**Sign-Up Invite Code**
+
+Anyone signing up must enter this code. Share it with the people you invite, and change it to stop new sign-ups with the old one.
+
+- **Type:** string (secret)
+- **Default:** _none_
+
+#### `SELF_SIGNUP_ALLOWED_EMAILS`
+
+**Sign-Up Email Allowlist**
+
+Only these email addresses may sign up; @example.com allows a whole domain. When set, an email address is required to sign up. Leave empty to allow any address (the invite code must then be set).
+
+- **Type:** string (comma-separated)
+- **Default:** _empty list_
 
 #### `OIDC_DISCOVERY_URL`
 
@@ -1187,6 +1217,7 @@ Custom label for the OIDC sign-in button on the login page.
 | `HARDCOVER_SYNC_INTERVAL_UNIT` | Whether the sync interval is measured in minutes or hours. | string (choice) | `hours` |
 | `AUTO_DOWNLOAD_ENABLED` | Auto-approve and auto-download matching releases for Hardcover requests. Another user's request is only approved this way where their request policy already lets them download directly; the rest wait for an admin, unless the book is already in a library you check, which closes them. | boolean | `false` |
 | `AUTO_DOWNLOAD_FULFIL_BOOK_REQUESTS` | For users on Request Book, who leave the choice of release to an admin, pick the release automatically as an admin would: the same strict match, library check and retries as above, on every source not blocked for them. A request nothing matches stays pending for an admin. Requests under Request Release, and blocked ones, are not touched. Needs automatic downloads to be on. | boolean | `false` |
+| `AUTO_DOWNLOAD_USER_REQUESTS` | Also auto-download book requests users make by searching in Shelfmark, whatever metadata provider found the book, not only Hardcover ones. A new request is searched as soon as it is made, and again each sync cycle while it stays pending. The same request policy applies: a Request Book user's request is only fulfilled with the option above on, and a request for a release the user picked is never swapped for another. The download goes out as the requesting user, with their own delivery settings. Needs automatic downloads to be on. | boolean | `false` |
 | `AUTO_DOWNLOAD_SOURCE_PRIORITY` | Drag to set which release sources are tried first for audiobook requests. The first source with a strict match wins. Disabled sources are skipped. | JSON array | _empty list_ |
 | `AUTO_DOWNLOAD_EBOOK_SOURCE_PRIORITY` | Drag to set which release sources are tried first for ebook requests. The first source with a strict match wins. Disabled sources are skipped. | JSON array | _empty list_ |
 | `AUTO_DOWNLOAD_MIN_SEEDERS` | Skip torrent releases with fewer seeders than this. | number | `1` |
@@ -1272,6 +1303,15 @@ Auto-approve and auto-download matching releases for Hardcover requests. Another
 **Also fulfil users' book requests**
 
 For users on Request Book, who leave the choice of release to an admin, pick the release automatically as an admin would: the same strict match, library check and retries as above, on every source not blocked for them. A request nothing matches stays pending for an admin. Requests under Request Release, and blocked ones, are not touched. Needs automatic downloads to be on.
+
+- **Type:** boolean
+- **Default:** `false`
+
+#### `AUTO_DOWNLOAD_USER_REQUESTS`
+
+**Include requests made in Shelfmark**
+
+Also auto-download book requests users make by searching in Shelfmark, whatever metadata provider found the book, not only Hardcover ones. A new request is searched as soon as it is made, and again each sync cycle while it stays pending. The same request policy applies: a Request Book user's request is only fulfilled with the option above on, and a request for a release the user picked is never swapped for another. The download goes out as the requesting user, with their own delivery settings. Needs automatic downloads to be on.
 
 - **Type:** boolean
 - **Default:** `false`

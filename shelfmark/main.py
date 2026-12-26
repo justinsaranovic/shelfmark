@@ -78,6 +78,7 @@ from shelfmark.core.requests_service import (
 )
 from shelfmark.core.session_auth import revalidate_session
 from shelfmark.core.settings_routes import register_settings_routes
+from shelfmark.core.signup_routes import register_signup_routes
 from shelfmark.core.socket_handlers import register_socket_handlers
 from shelfmark.core.socketio_origins import build_cors_allowed_origins
 from shelfmark.core.stats_routes import register_stats_routes
@@ -615,6 +616,13 @@ register_auth_routes(
         auth_mode, headers, sess
     ),
     operational_errors=_OPERATIONAL_ERRORS,
+)
+register_signup_routes(
+    app,
+    get_user_db=lambda: user_db,
+    resolve_auth_mode=_resolve_auth_mode_for_routes,
+    get_client_ip=lambda: get_client_ip(),  # noqa: PLW0108
+    disable_local_auth=lambda: DISABLE_LOCAL_AUTH,
 )
 # The views as plain module attributes, for tests/e2e/test_auth_endpoints.py, which calls them directly.
 api_login = app.view_functions["api_login"]
