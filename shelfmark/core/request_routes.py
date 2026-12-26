@@ -579,6 +579,20 @@ def _notify_admin_for_request_event(
         )
 
 
+def _auto_fulfil_new_requests(rows: list[dict[str, Any]]) -> None:
+    """Hand new requests to auto-download when ``AUTO_DOWNLOAD_USER_REQUESTS`` is on.
+
+    Runs in the background; the request has already been saved and answered for, so nothing
+    here may fail the route.
+    """
+    try:
+        from shelfmark.core import hardcover_scheduler
+
+        hardcover_scheduler.fulfil_new_requests(rows)
+    except Exception:
+        logger.exception("Could not hand new request(s) to auto-download")
+
+
 def register_request_routes(
     app: Flask,
     user_db: UserDB,
@@ -729,6 +743,7 @@ def register_request_routes(
             event=NotificationEvent.REQUEST_CREATED,
             request_row=created,
         )
+        _auto_fulfil_new_requests([created])
 
         return jsonify(created), 201
 
@@ -822,6 +837,9 @@ def register_request_routes(
                 request_row=created,
             )
             results_by_index[index] = created
+
+        if created_rows:
+            _auto_fulfil_new_requests(created_rows)
 
         for index, prepared in download_prepared_items:
             try:

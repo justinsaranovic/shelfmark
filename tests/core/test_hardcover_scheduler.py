@@ -701,3 +701,111 @@ def test_the_cycle_may_use_most_of_the_interval_but_at_least_an_hour(monkeypatch
 
     _configure(monkeypatch, HARDCOVER_SYNC_INTERVAL=30, HARDCOVER_SYNC_INTERVAL_UNIT="minutes")
     assert scheduler._cycle_timeout() == scheduler._CYCLE_TIMEOUT_SECONDS
+
+
+class TestFulfilNewRequests:
+    """A request made in Shelfmark is handed to auto-download straight away when that is on."""
+
+    @staticmethod
+    def _enable(monkeypatch, *, enabled=True, user_requests=True):
+        from shelfmark.core import auto_download
+
+        values = {
+            "AUTO_DOWNLOAD_ENABLED": enabled,
+            "AUTO_DOWNLOAD_USER_REQUESTS": user_requests,
+        }
+        _configure(monkeypatch, **values)
+        monkeypatch.setattr(auto_download, "app_config", _Config(**values))
+        monkeypatch.setattr(scheduler, "_new_request_ids", set())
+        monkeypatch.setattr(scheduler, "_new_requests_worker", None)
+
+    @staticmethod
+    def _capture(monkeypatch):
+        from shelfmark.core import auto_download
+
+        calls: list[dict] = []
+        done = threading.Event()
+
+        def _pending(user_db, **kwargs):
+            calls.append(kwargs)
+            done.set()
+            return {"queued": len(kwargs["only_request_ids"])}
+
+        monkeypatch.setattr(auto_download, "auto_download_pending", _pending)
+        return calls, done
+
+    ROW = {"id": 7, "status": "pending", "request_level": "book"}
+
+    def test_a_new_book_request_is_searched_in_the_background(self, monkeypatch):
+        self._enable(monkeypatch)
+        calls, done = self._capture(monkeypatch)
+        queue_release = object()
+        scheduler.configure(object(), queue_release, "/data/users.db")
+
+        assert scheduler.fulfil_new_requests([self.ROW]) is True
+        assert done.wait(5)
+
+        assert len(calls) == 1
+        assert calls[0]["only_request_ids"] == frozenset({7})
+        assert calls[0]["include_user_requests"] is True
+        assert calls[0]["queue_release"] is queue_release
+        assert calls[0]["db_path"] == "/data/users.db"
+
+    @pytest.mark.parametrize(
+        ("enabled", "user_requests"), [(False, True), (True, False), (False, False)]
+    )
+    def test_nothing_runs_unless_both_settings_are_on(self, monkeypatch, enabled, user_requests):
+        self._enable(monkeypatch, enabled=enabled, user_requests=user_requests)
+        calls, _done = self._capture(monkeypatch)
+        scheduler.configure(object(), object(), None)
+
+        assert scheduler.fulfil_new_requests([self.ROW]) is False
+        assert calls == []
+
+    @pytest.mark.parametrize(
+        "row",
+        [
+            {"id": 7, "status": "pending", "request_level": "release"},
+            {"id": 7, "status": "fulfilled", "request_level": "book"},
+            {"status": "pending", "request_level": "book"},
+        ],
+    )
+    def test_only_pending_book_requests_are_taken(self, monkeypatch, row):
+        self._enable(monkeypatch)
+        calls, _done = self._capture(monkeypatch)
+        scheduler.configure(object(), object(), None)
+
+        assert scheduler.fulfil_new_requests([row]) is False
+        assert calls == []
+
+    def test_nothing_runs_before_the_scheduler_is_configured(self, monkeypatch):
+        self._enable(monkeypatch)
+        calls, _done = self._capture(monkeypatch)
+
+        assert scheduler.fulfil_new_requests([self.ROW]) is False
+        assert calls == []
+
+    def test_a_failing_pass_does_not_kill_the_worker(self, monkeypatch):
+        from shelfmark.core import auto_download
+
+        self._enable(monkeypatch)
+        scheduler.configure(object(), object(), None)
+        seen: list[frozenset] = []
+        second = threading.Event()
+
+        def _pending(user_db, **kwargs):
+            seen.append(kwargs["only_request_ids"])
+            if len(seen) == 1:
+                raise RuntimeError("boom")
+            second.set()
+            return {}
+
+        monkeypatch.setattr(auto_download, "auto_download_pending", _pending)
+
+        assert scheduler.fulfil_new_requests([self.ROW])
+        deadline = time.monotonic() + 5
+        while scheduler._new_requests_worker is not None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert scheduler.fulfil_new_requests([{**self.ROW, "id": 8}])
+        assert second.wait(5)
+        assert seen == [frozenset({7}), frozenset({8})]

@@ -954,6 +954,73 @@ class TestRequestRoutes:
         mock_notify_admin.assert_called_once()
         mock_notify_user.assert_called_once()
 
+    @staticmethod
+    def _book_request(provider_id: str) -> dict:
+        return {
+            "book_data": {
+                "title": f"Auto Pick {provider_id}",
+                "author": "Auto Author",
+                "content_type": "ebook",
+                "provider": "openlibrary",
+                "provider_id": provider_id,
+            },
+            "context": {"source": "*", "content_type": "ebook", "request_level": "book"},
+        }
+
+    @pytest.mark.parametrize("batch", [False, True])
+    def test_new_requests_are_handed_to_auto_download(self, main_module, client, batch):
+        user = _create_user(main_module, prefix="reader")
+        _set_session(client, user_id=user["username"], db_user_id=user["id"], is_admin=False)
+        policy = _policy(default_ebook="request_book")
+        payload = self._book_request(f"auto-{uuid.uuid4().hex[:6]}")
+
+        with patch.object(main_module, "get_auth_mode", return_value="builtin"):
+            with patch.object(
+                main_module, "load_users_request_policy_settings", return_value=policy
+            ):
+                with patch(
+                    "shelfmark.core.request_routes.load_users_request_policy_settings",
+                    return_value=policy,
+                ):
+                    with patch(
+                        "shelfmark.core.hardcover_scheduler.fulfil_new_requests"
+                    ) as mock_fulfil:
+                        if batch:
+                            resp = client.post("/api/requests/batch", json={"requests": [payload]})
+                        else:
+                            resp = client.post("/api/requests", json=payload)
+
+        assert resp.status_code == 201
+        created = resp.json[0] if batch else resp.json
+        mock_fulfil.assert_called_once()
+        (rows,) = mock_fulfil.call_args.args
+        assert [row["id"] for row in rows] == [created["id"]]
+
+    def test_create_request_succeeds_when_auto_download_handoff_raises(self, main_module, client):
+        user = _create_user(main_module, prefix="reader")
+        _set_session(client, user_id=user["username"], db_user_id=user["id"], is_admin=False)
+        policy = _policy(default_ebook="request_book")
+
+        with patch.object(main_module, "get_auth_mode", return_value="builtin"):
+            with patch.object(
+                main_module, "load_users_request_policy_settings", return_value=policy
+            ):
+                with patch(
+                    "shelfmark.core.request_routes.load_users_request_policy_settings",
+                    return_value=policy,
+                ):
+                    with patch(
+                        "shelfmark.core.hardcover_scheduler.fulfil_new_requests",
+                        side_effect=RuntimeError("worker unavailable"),
+                    ):
+                        resp = client.post(
+                            "/api/requests",
+                            json=self._book_request(f"auto-{uuid.uuid4().hex[:6]}"),
+                        )
+
+        assert resp.status_code == 201
+        assert resp.json["status"] == "pending"
+
     def test_cancel_request_emits_to_user_and_admin_rooms(self, main_module, client):
         user = _create_user(main_module, prefix="reader")
         _set_session(client, user_id=user["username"], db_user_id=user["id"], is_admin=False)

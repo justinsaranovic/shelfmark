@@ -4434,3 +4434,196 @@ class TestOwnerPolicyGate:
         )
         expected = "pending" if reopened else "fulfilled"
         assert user_db.get_request(row["id"])["status"] == expected
+
+
+class TestUserRequests:
+    """``AUTO_DOWNLOAD_USER_REQUESTS`` takes in book requests found with any metadata provider.
+
+    Off, only Hardcover requests are searched, as before. On, a book-level request a user
+    made by searching Shelfmark (Open Library, Google Books...) goes through the same strict
+    pass and the same owner policy; a release the user picked is never swapped.
+    """
+
+    BOOK = {"REQUESTS_ENABLED": True, "REQUEST_POLICY_DEFAULT_EBOOK": "request_book"}
+
+    @staticmethod
+    def _setup(monkeypatch, *, user_requests, fulfil_books=True, policy=None, searched=None):
+        monkeypatch.setattr(
+            auto_download,
+            "app_config",
+            _Config(
+                AUTO_DOWNLOAD_ENABLED=True,
+                AUTO_DOWNLOAD_FULFIL_BOOK_REQUESTS=fulfil_books,
+                AUTO_DOWNLOAD_USER_REQUESTS=user_requests,
+            ),
+        )
+        monkeypatch.setattr(auto_download, "_configured_source_priority", lambda _ct: ["prowlarr"])
+        monkeypatch.setattr("shelfmark.core.auth_modes.load_active_auth_mode", lambda: "builtin")
+        monkeypatch.setattr(
+            auto_download,
+            "load_users_request_policy_settings",
+            lambda: dict(policy or TestUserRequests.BOOK),
+        )
+        monkeypatch.setattr(
+            "shelfmark.core.library_index.is_in_library", lambda *_args, **_kwargs: False
+        )
+
+        class _Provider:
+            def get_book(self, book_id):
+                assert book_id == "OL1W"
+                return _book(provider="openlibrary", provider_id="OL1W")
+
+        monkeypatch.setattr(
+            "shelfmark.metadata_providers.is_provider_registered",
+            lambda name: name in {"hardcover", "openlibrary"},
+        )
+        monkeypatch.setattr(
+            "shelfmark.metadata_providers.get_provider_kwargs", lambda _name, **_kw: {}
+        )
+        monkeypatch.setattr(
+            "shelfmark.metadata_providers.get_provider", lambda _name, **_kwargs: _Provider()
+        )
+
+        def _search(source_name, *_args, **_kwargs):
+            if searched is not None:
+                searched.append(source_name)
+            return (
+                None,
+                [_release(format="epub", title="Dungeon Crawler Carl - Matt Dinniman")],
+                None,
+            )
+
+        monkeypatch.setattr(auto_download, "search_source_releases", _search)
+
+    @staticmethod
+    def _request(user_db, user_id, *, request_level="book", policy_mode="request_book"):
+        return user_db.create_request(
+            user_id=user_id,
+            content_type="ebook",
+            request_level=request_level,
+            policy_mode=policy_mode,
+            book_data={
+                "title": "Dungeon Crawler Carl",
+                "author": "Matt Dinniman",
+                "provider": "openlibrary",
+                "provider_id": "OL1W",
+                "content_type": "ebook",
+            },
+            release_data=(
+                {"source": "prowlarr", "source_id": "picked", "title": "x"}
+                if request_level == "release"
+                else None
+            ),
+        )
+
+    @staticmethod
+    def _queue_into(queued):
+        def _queue(release_data, priority, *, user_id, username):
+            queued.append((release_data, user_id, username))
+            return True, None
+
+        return _queue
+
+    def test_an_open_library_request_is_left_alone_while_the_setting_is_off(
+        self, user_db, monkeypatch
+    ):
+        searched: list[str] = []
+        self._setup(monkeypatch, user_requests=False, searched=searched)
+        admin = user_db.create_user(username="admin", role="admin")
+        reader = user_db.create_user(username="reader", role="user")
+        row = self._request(user_db, reader["id"])
+
+        summary = auto_download.auto_download_pending(
+            user_db, queue_release=self._queue_into([]), admin_user_id=admin["id"]
+        )
+
+        assert summary["queued"] == 0
+        assert searched == []
+        assert user_db.get_request(row["id"]) == row
+
+    def test_an_open_library_request_is_fulfilled_as_the_requesting_user(
+        self, user_db, monkeypatch
+    ):
+        """The release is queued under the reader, so their own delivery settings apply."""
+        queued: list[tuple] = []
+        self._setup(monkeypatch, user_requests=True)
+        admin = user_db.create_user(username="admin", role="admin")
+        reader = user_db.create_user(username="reader", role="user")
+        row = self._request(user_db, reader["id"])
+
+        summary = auto_download.auto_download_pending(
+            user_db, queue_release=self._queue_into(queued), admin_user_id=admin["id"]
+        )
+
+        assert summary["queued"] == 1
+        assert user_db.get_request(row["id"])["status"] == "fulfilled"
+        assert [(user_id, username) for _data, user_id, username in queued] == [
+            (reader["id"], "reader")
+        ]
+
+    def test_the_owner_policy_still_decides(self, user_db, monkeypatch):
+        """Without the book-request option a Request Book user's request waits for an admin."""
+        searched: list[str] = []
+        self._setup(monkeypatch, user_requests=True, fulfil_books=False, searched=searched)
+        admin = user_db.create_user(username="admin", role="admin")
+        reader = user_db.create_user(username="reader", role="user")
+        row = self._request(user_db, reader["id"])
+
+        summary = auto_download.auto_download_pending(
+            user_db, queue_release=self._queue_into([]), admin_user_id=admin["id"]
+        )
+
+        assert summary["awaiting_approval"] == 1
+        assert searched == []
+        assert user_db.get_request(row["id"]) == row
+
+    def test_a_release_the_user_picked_is_never_swapped(self, user_db, monkeypatch):
+        searched: list[str] = []
+        direct = {"REQUESTS_ENABLED": True, "REQUEST_POLICY_DEFAULT_EBOOK": "download"}
+        self._setup(monkeypatch, user_requests=True, policy=direct, searched=searched)
+        admin = user_db.create_user(username="admin", role="admin")
+        reader = user_db.create_user(username="reader", role="user")
+        row = self._request(
+            user_db, reader["id"], request_level="release", policy_mode="request_release"
+        )
+
+        summary = auto_download.auto_download_pending(
+            user_db, queue_release=self._queue_into([]), admin_user_id=admin["id"]
+        )
+
+        assert summary["queued"] == 0
+        assert searched == []
+        assert user_db.get_request(row["id"]) == row
+
+    def test_an_explicit_argument_overrides_the_setting(self, user_db, monkeypatch):
+        """The new-request worker passes ``include_user_requests=True`` itself."""
+        self._setup(monkeypatch, user_requests=False)
+        admin = user_db.create_user(username="admin", role="admin")
+        reader = user_db.create_user(username="reader", role="user")
+        row = self._request(user_db, reader["id"])
+
+        summary = auto_download.auto_download_pending(
+            user_db,
+            queue_release=self._queue_into([]),
+            admin_user_id=admin["id"],
+            only_request_ids=frozenset({row["id"]}),
+            include_user_requests=True,
+        )
+
+        assert summary["queued"] == 1
+
+    @pytest.mark.parametrize(
+        ("row", "include", "expected"),
+        [
+            ({"book_data": {"provider": "hardcover"}, "request_level": "release"}, False, True),
+            ({"book_data": {"provider": "openlibrary"}, "request_level": "book"}, False, False),
+            ({"book_data": {"provider": "openlibrary"}, "request_level": "book"}, True, True),
+            ({"book_data": {"provider": "openlibrary"}, "request_level": "release"}, True, False),
+            ({"book_data": None, "request_level": "book"}, True, True),
+        ],
+    )
+    def test_pass_scope(self, row, include, expected):
+        assert (
+            auto_download._in_pass_scope(row, "hardcover", include_user_requests=include)
+            is expected
+        )

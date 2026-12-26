@@ -1218,6 +1218,7 @@ def reopen_stale_failures(
     only_kinds: frozenset[str] | None = None,
     reopened_ids: list[int] | None = None,
     owner_policy: OwnerPolicy | None = None,
+    include_user_requests: bool | None = None,
 ) -> int:
     """Return synced requests whose download never arrived to pending once the cooldown passes.
 
@@ -1240,9 +1241,14 @@ def reopen_stale_failures(
 
     A request auto-download could not fulfil on its owner's behalf (see ``OwnerPolicy``) is
     not reopened either: nothing would pick it up again without an admin.
+
+    ``include_user_requests`` (None reads ``AUTO_DOWNLOAD_USER_REQUESTS``) widens
+    ``provider_filter`` to every book-level request, as ``auto_download_pending`` does.
     """
     if cooldown_days <= 0 and failure_cooldown is None:
         return 0
+    if include_user_requests is None:
+        include_user_requests = user_requests_enabled()
     settle_delivery_states_from_history(user_db, db_path=db_path)
     moment = now or datetime.now(UTC)
     cutoff = moment - timedelta(days=cooldown_days) if cooldown_days > 0 else None
@@ -1255,10 +1261,7 @@ def reopen_stale_failures(
         state = str(row.get("delivery_state") or "none").lower()
         if state not in _RETRYABLE_DELIVERY_STATES and state != _CANCELLED:
             continue
-        book_data = row.get("book_data")
-        if provider_filter and (
-            not isinstance(book_data, dict) or book_data.get("provider") != provider_filter
-        ):
+        if not _in_pass_scope(row, provider_filter, include_user_requests=include_user_requests):
             continue
         changed = _last_delivery_change(row)
         if changed is None or changed > earliest:
@@ -1384,6 +1387,37 @@ def _configured_source_priority(content_type: str) -> list[str]:
 
 
 FULFIL_BOOK_REQUESTS_SETTING = "AUTO_DOWNLOAD_FULFIL_BOOK_REQUESTS"
+USER_REQUESTS_SETTING = "AUTO_DOWNLOAD_USER_REQUESTS"
+
+
+def user_requests_enabled() -> bool:
+    """Whether book requests users make in Shelfmark itself are auto-downloaded too.
+
+    Off, the pass only looks at requests whose book came from the ``provider_filter`` provider
+    (Hardcover: the wishlist sync and searches made with it). On, a book-level request from
+    any metadata provider is searched as well, and a new one is searched as soon as it is made
+    (see ``hardcover_scheduler.fulfil_new_requests``). Which of them may be fulfilled is still
+    decided by ``OwnerPolicy``.
+    """
+    return coerce_bool(app_config.get(USER_REQUESTS_SETTING, False), default=False)
+
+
+def _in_pass_scope(
+    row: dict[str, Any], provider_filter: str | None, *, include_user_requests: bool
+) -> bool:
+    """Whether a request is one the pass looks at at all, before any policy is read.
+
+    With no ``provider_filter`` every request is. Otherwise a request whose book came from
+    that provider is, and, when ``include_user_requests`` is on, so is any request for a book
+    (``request_level == "book"``): a request for a release a user picked is that user's
+    choice, and is never swapped for another release.
+    """
+    if not provider_filter:
+        return True
+    book_data = row.get("book_data")
+    if isinstance(book_data, dict) and book_data.get("provider") == provider_filter:
+        return True
+    return include_user_requests and row.get("request_level") == "book"
 
 
 class OwnerPolicy:
@@ -1944,6 +1978,7 @@ def retry_failed_downloads(
     provider_filter: str | None = "hardcover",
     admin_user_id: int | None = None,
     db_path: str | None = None,
+    include_user_requests: bool | None = None,
 ) -> dict[str, int] | None:
     """Pick another release for requests whose download just failed or stalled.
 
@@ -1954,6 +1989,8 @@ def retry_failed_downloads(
     minutes = coerce_int(app_config.get(FAILURE_RETRY_MINUTES_SETTING, 0), 0)
     if minutes <= 0 or not bool(app_config.get("AUTO_DOWNLOAD_ENABLED", False)):
         return None
+    if include_user_requests is None:
+        include_user_requests = user_requests_enabled()
     reopened_ids: list[int] = []
     owner_policy = OwnerPolicy(user_db)
     reopen_stale_failures(
@@ -1965,6 +2002,7 @@ def retry_failed_downloads(
         only_kinds=frozenset({_FAILED, _STALLED}),
         reopened_ids=reopened_ids,
         owner_policy=owner_policy,
+        include_user_requests=include_user_requests,
     )
     # A failed download the status poll already reopened is pending with no release; those
     # are searched here as well, so they are not left for the next full pass.
@@ -1988,6 +2026,7 @@ def retry_failed_downloads(
         admin_user_id=admin_user_id,
         db_path=db_path,
         only_request_ids=ids,
+        include_user_requests=include_user_requests,
     )
 
 
@@ -2000,6 +2039,7 @@ def auto_download_pending(
     db_path: str | None = None,
     ignore_backoff: bool = False,
     only_request_ids: frozenset[int] | None = None,
+    include_user_requests: bool | None = None,
 ) -> dict[str, int]:
     """Run the auto-download pass over all eligible pending requests.
 
@@ -2018,10 +2058,16 @@ def auto_download_pending(
     (``OwnerPolicy``); one with none is left for an admin to review and counted under
     ``awaiting_approval``, untouched unless its book is already in a library that is checked
     for its content type, when it is closed with no release (``in_library``).
+
+    ``provider_filter`` limits the pass to requests whose book came from that metadata
+    provider; ``include_user_requests`` (None reads ``AUTO_DOWNLOAD_USER_REQUESTS``) adds
+    every book-level request, whatever provider it was found with.
     """
     zeros = {"queued": 0, "no_match": 0, "in_library": 0, "skipped": 0, "error": 0}
     if not bool(app_config.get("AUTO_DOWNLOAD_ENABLED", False)):
         return zeros
+    if include_user_requests is None:
+        include_user_requests = user_requests_enabled()
 
     from shelfmark.core import library_index
 
@@ -2074,11 +2120,9 @@ def auto_download_pending(
     for row in pending:
         if only_request_ids is not None and int(row["id"]) not in only_request_ids:
             continue
-        book_data = row.get("book_data") or {}
-        if provider_filter and (
-            not isinstance(book_data, dict) or book_data.get("provider") != provider_filter
-        ):
+        if not _in_pass_scope(row, provider_filter, include_user_requests=include_user_requests):
             continue
+        book_data = row.get("book_data") or {}
         # Only act on requests that haven't already been dispatched.
         if str(row.get("delivery_state") or "none").lower() not in {"none", ""}:
             continue

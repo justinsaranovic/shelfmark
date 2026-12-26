@@ -469,6 +469,83 @@ def run_quick_retry() -> dict[str, int] | None:
         _run_lock.release()
 
 
+# Requests made in Shelfmark that wait for an immediate auto-download pass. One worker drains
+# them, one pass at a time. It does not take _run_lock: a scheduled cycle that found the lock
+# held would be skipped for a whole interval. A cycle that reaches a request this worker has
+# already fulfilled skips it (auto_download._acted_on_since_listed), and fulfil_request's
+# per-request lock and status check keep two passes from both queueing one.
+_new_requests_lock = threading.Lock()
+_new_request_ids: set[int] = set()
+_new_requests_worker: threading.Thread | None = None
+
+
+def _drain_new_requests() -> None:
+    """Worker loop: search every queued new request, then exit once none are left."""
+    global _new_requests_worker
+    from shelfmark.core.auto_download import auto_download_pending
+
+    while True:
+        with _new_requests_lock:
+            if not _new_request_ids:
+                _new_requests_worker = None
+                return
+            ids = frozenset(_new_request_ids)
+            _new_request_ids.clear()
+        with _ctx_lock:
+            user_db = _ctx.get("user_db")
+            queue_release = _ctx.get("queue_release")
+            db_path = _ctx.get("db_path")
+        if user_db is None or queue_release is None:
+            continue
+        try:
+            result = auto_download_pending(
+                user_db,
+                queue_release=queue_release,
+                db_path=db_path,
+                only_request_ids=ids,
+                include_user_requests=True,
+            )
+            logger.info("auto-download: new request(s) %s: %s", sorted(ids), result)
+        except Exception:
+            logger.exception("auto-download: pass for new request(s) %s failed", sorted(ids))
+
+
+def fulfil_new_requests(rows: list[dict[str, Any]]) -> bool:
+    """Run requests a user just made through auto-download now, in the background.
+
+    Only with ``AUTO_DOWNLOAD_ENABLED`` and ``AUTO_DOWNLOAD_USER_REQUESTS`` on, and only for
+    pending book-level requests; the pass itself still applies the owner's request policy
+    (``auto_download.OwnerPolicy``), so a request the owner could not have had without an
+    admin stays pending. A request nothing matches is left pending and the scheduled cycle
+    tries it again. Returns True when at least one request was handed to the worker.
+    """
+    from shelfmark.core.auto_download import user_requests_enabled
+
+    if not bool(app_config.get("AUTO_DOWNLOAD_ENABLED", False)) or not user_requests_enabled():
+        return False
+    ids = {
+        int(row["id"])
+        for row in rows
+        if row.get("id") is not None
+        and str(row.get("status") or "").lower() == "pending"
+        and row.get("request_level") == "book"
+    }
+    if not ids:
+        return False
+    with _ctx_lock:
+        if _ctx.get("user_db") is None or _ctx.get("queue_release") is None:
+            return False
+    global _new_requests_worker
+    with _new_requests_lock:
+        _new_request_ids.update(ids)
+        if _new_requests_worker is None:
+            _new_requests_worker = threading.Thread(
+                target=_drain_new_requests, daemon=True, name="AutoDownloadNewRequests"
+            )
+            _new_requests_worker.start()
+    return True
+
+
 def _wait_for_next_cycle() -> None:
     """Sleep until the next cycle, looking at failed downloads on the way when that is on."""
     deadline = time.monotonic() + _interval_seconds()
