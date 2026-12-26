@@ -1,0 +1,64 @@
+# Fork-only: build the shelfmark-lite image from this fork's `homelab` branch and push it to
+# the fork owner's GHCR as ghcr.io/<owner>/shelfmark-lite:homelab (plus a sha tag).
+# Never runs in calibrain/shelfmark itself, and is not part of any upstream PR.
+name: Fork lite image
+on:
+  push:
+    branches:
+      - homelab
+  workflow_dispatch:
+permissions: read-all
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/shelfmark-lite
+
+jobs:
+  build-and-push:
+    if: github.repository != 'calibrain/shelfmark'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Get current date
+        id: date
+        run: echo "date=$(date +'%Y-%m-%d')" >> $GITHUB_OUTPUT
+
+      - name: Checkout repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=sha
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4.4.0
+
+      - name: Build and push shelfmark-lite
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          # The homelab host is x86-64; add linux/arm64 here if that ever changes.
+          platforms: linux/amd64
+          context: .
+          target: shelfmark-lite
+          push: true
+          build-args: |
+            BUILD_VERSION=${{ steps.date.outputs.date }}-${{ github.sha }}
+            RELEASE_VERSION=fork-${{ github.ref_name }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=fork-lite
+          cache-to: type=gha,scope=fork-lite,mode=max,ignore-error=true
