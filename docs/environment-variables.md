@@ -1000,6 +1000,9 @@ How long to keep completed/failed downloads in the queue display.
 | `PROXY_AUTH_ADMIN_GROUP_HEADER` | Optional: header your proxy uses to pass user groups/roles. | string | `X-Auth-Groups` |
 | `PROXY_AUTH_ADMIN_GROUP_NAME` | Optional: users in this group are treated as admins. Leave blank to skip group-based admin detection. | string | _empty string_ |
 | `PROXY_AUTH_DEFAULT_ROLE` | Role for users the proxy authenticates for the first time when no admin group is configured. The first account is always an admin so the instance is never left without one. | string (choice) | `user` |
+| `SELF_SIGNUP_ENABLED` | Show a Create Account link on the login page so people can make their own account, with the User role. Needs an invite code, an email allowlist, or both below; with neither set nobody can sign up. For sign-in through an identity provider instead, use OIDC with Auto-Provision Users. | boolean | `false` |
+| `SELF_SIGNUP_INVITE_CODE` | Anyone signing up must enter this code. Share it with the people you invite, and change it to stop new sign-ups with the old one. | string (secret) | _none_ |
+| `SELF_SIGNUP_ALLOWED_EMAILS` | Only these email addresses may sign up; @example.com allows a whole domain. When set, an email address is required to sign up. Leave empty to allow any address (the invite code must then be set). | string (comma-separated) | _empty list_ |
 | `OIDC_DISCOVERY_URL` | OpenID Connect discovery endpoint URL. Usually ends with /.well-known/openid-configuration. | string | _none_ |
 | `OIDC_CLIENT_ID` | OAuth2 client ID from your identity provider. | string | _none_ |
 | `OIDC_CLIENT_SECRET` | OAuth2 client secret from your identity provider. | string (secret) | _none_ |
@@ -1070,6 +1073,33 @@ Role for users the proxy authenticates for the first time when no admin group is
 - **Type:** string (choice)
 - **Default:** `user`
 - **Options:** `user` (User), `admin` (Admin)
+
+#### `SELF_SIGNUP_ENABLED`
+
+**Allow Self Sign-Up**
+
+Show a Create Account link on the login page so people can make their own account, with the User role. Needs an invite code, an email allowlist, or both below; with neither set nobody can sign up. For sign-in through an identity provider instead, use OIDC with Auto-Provision Users.
+
+- **Type:** boolean
+- **Default:** `false`
+
+#### `SELF_SIGNUP_INVITE_CODE`
+
+**Sign-Up Invite Code**
+
+Anyone signing up must enter this code. Share it with the people you invite, and change it to stop new sign-ups with the old one.
+
+- **Type:** string (secret)
+- **Default:** _none_
+
+#### `SELF_SIGNUP_ALLOWED_EMAILS`
+
+**Sign-Up Email Allowlist**
+
+Only these email addresses may sign up; @example.com allows a whole domain. When set, an email address is required to sign up. Leave empty to allow any address (the invite code must then be set).
+
+- **Type:** string (comma-separated)
+- **Default:** _empty list_
 
 #### `OIDC_DISCOVERY_URL`
 

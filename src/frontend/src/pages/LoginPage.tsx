@@ -1,8 +1,15 @@
 import { useState } from 'react';
 
 import { LoginForm } from '../components/LoginForm';
-import type { LoginCredentials } from '../types';
+import { SignupForm } from '../components/SignupForm';
+import type { LoginCredentials, SignupDetails } from '../types';
 import { withBasePath } from '../utils/basePath';
+
+export interface LoginPageSignup {
+  requiresInviteCode: boolean;
+  requiresEmail: boolean;
+  onSubmit: (details: SignupDetails) => void;
+}
 
 interface LoginPageProps {
   onLogin: (credentials: LoginCredentials) => void;
@@ -12,6 +19,7 @@ interface LoginPageProps {
   oidcButtonLabel?: string | null;
   hideLocalAuth?: boolean;
   oidcAutoRedirect?: boolean;
+  signup?: LoginPageSignup | null;
 }
 
 export const LoginPage = ({
@@ -22,12 +30,15 @@ export const LoginPage = ({
   oidcButtonLabel,
   hideLocalAuth,
   oidcAutoRedirect,
+  signup = null,
 }: LoginPageProps) => {
   const logoUrl = withBasePath('/logo.png');
   // Navigating away cancels a logo that is still loading, and Firefox then shows
   // it as a broken image until the OIDC provider answers. Hold the auto-redirect
   // until the logo has loaded or failed; a failure must not block sign-in.
   const [logoSettled, setLogoSettled] = useState(false);
+  const [showSignup, setShowSignup] = useState(false);
+  const signingUp = showSignup && signup !== null;
 
   return (
     <div
@@ -52,15 +63,45 @@ export const LoginPage = ({
               onError={() => setLogoSettled(true)}
             />
           </div>
-          <LoginForm
-            onSubmit={onLogin}
-            error={error}
-            isLoading={isLoading}
-            authMode={authMode}
-            oidcButtonLabel={oidcButtonLabel}
-            hideLocalAuth={hideLocalAuth}
-            oidcAutoRedirect={oidcAutoRedirect && logoSettled}
-          />
+          {signingUp ? (
+            <>
+              {error && (
+                <div className="mb-4 rounded-lg bg-red-600 p-3 text-sm text-white">{error}</div>
+              )}
+              <SignupForm
+                onSubmit={signup.onSubmit}
+                onCancel={() => setShowSignup(false)}
+                isLoading={isLoading}
+                requiresInviteCode={signup.requiresInviteCode}
+                requiresEmail={signup.requiresEmail}
+              />
+            </>
+          ) : (
+            <>
+              <LoginForm
+                onSubmit={onLogin}
+                error={error}
+                isLoading={isLoading}
+                authMode={authMode}
+                oidcButtonLabel={oidcButtonLabel}
+                hideLocalAuth={hideLocalAuth}
+                oidcAutoRedirect={oidcAutoRedirect && logoSettled}
+              />
+              {signup && (
+                <p className="mt-4 text-center text-sm">
+                  <span className="opacity-60">New here? </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowSignup(true)}
+                    disabled={isLoading}
+                    className="font-medium text-sky-500 hover:underline disabled:opacity-50"
+                  >
+                    Create an account
+                  </button>
+                </p>
+              )}
+            </>
+          )}
         </div>
       </div>
     </div>

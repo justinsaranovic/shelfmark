@@ -16,6 +16,7 @@ from shelfmark.core.config import config as app_config
 from shelfmark.core.cwa_user_sync import connect_cwa_db, upsert_cwa_user
 from shelfmark.core.logger import setup_logger
 from shelfmark.core.session_auth import stamp_session_nonce
+from shelfmark.core.signup_routes import signup_status
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -430,6 +431,11 @@ def register_auth_routes(
 
             if auth_mode in ("builtin", "oidc") and disable_local_auth():
                 response_data["hide_local_auth"] = True
+
+            if not is_authenticated:
+                response_data.update(
+                    signup_status(auth_mode, disable_local_auth=disable_local_auth())
+                )
 
             # Add custom OIDC button label and SSO enforcement flags if configured
             if auth_mode == "oidc":

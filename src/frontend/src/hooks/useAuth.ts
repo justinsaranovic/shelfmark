@@ -2,8 +2,8 @@ import { useState, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useSocket } from '../contexts/SocketContext';
-import { login, logout, checkAuth } from '../services/api';
-import type { LoginCredentials } from '../types';
+import { login, logout, checkAuth, register } from '../services/api';
+import type { LoginCredentials, SignupDetails } from '../types';
 import { getReturnToFromSearch } from '../utils/authRedirect';
 import { useMountEffect } from './useMountEffect';
 
@@ -23,11 +23,15 @@ interface UseAuthReturn {
   oidcButtonLabel: string | null;
   hideLocalAuth: boolean;
   oidcAutoRedirect: boolean;
+  signupEnabled: boolean;
+  signupRequiresInviteCode: boolean;
+  signupRequiresEmail: boolean;
   loginError: string | null;
   isLoggingIn: boolean;
   setIsAuthenticated: (value: boolean) => void;
   refreshAuth: () => Promise<void>;
   handleLogin: (credentials: LoginCredentials) => Promise<void>;
+  handleSignup: (details: SignupDetails) => Promise<void>;
   handleLogout: () => Promise<void>;
 }
 
@@ -48,6 +52,9 @@ export function useAuth(options: UseAuthOptions = {}): UseAuthReturn {
   const [oidcButtonLabel, setOidcButtonLabel] = useState<string | null>(null);
   const [hideLocalAuth, setHideLocalAuth] = useState(false);
   const [oidcAutoRedirect, setOidcAutoRedirect] = useState(false);
+  const [signupEnabled, setSignupEnabled] = useState(false);
+  const [signupRequiresInviteCode, setSignupRequiresInviteCode] = useState(false);
+  const [signupRequiresEmail, setSignupRequiresEmail] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
@@ -61,6 +68,9 @@ export function useAuth(options: UseAuthOptions = {}): UseAuthReturn {
     setOidcButtonLabel(response.oidc_button_label || null);
     setHideLocalAuth(response.hide_local_auth || false);
     setOidcAutoRedirect(response.oidc_auto_redirect || false);
+    setSignupEnabled(response.signup_enabled || false);
+    setSignupRequiresInviteCode(response.signup_requires_invite_code || false);
+    setSignupRequiresEmail(response.signup_requires_email || false);
   }, []);
 
   const refreshSocketSession = useCallback(() => {
@@ -155,6 +165,29 @@ export function useAuth(options: UseAuthOptions = {}): UseAuthReturn {
     [navigate, applyAuthResponse, postLoginPath, refreshSocketSession],
   );
 
+  const handleSignup = useCallback(
+    async (details: SignupDetails) => {
+      setIsLoggingIn(true);
+      setLoginError(null);
+      try {
+        const response = await register(details);
+        if (response.success) {
+          // The new account is signed in by the server; pick up the session like a login.
+          applyAuthResponse(await checkAuth());
+          refreshSocketSession();
+          void navigate(postLoginPath, { replace: true });
+        } else {
+          setLoginError(response.error || 'Sign-up failed');
+        }
+      } catch (error) {
+        setLoginError(error instanceof Error && error.message ? error.message : 'Sign-up failed');
+      } finally {
+        setIsLoggingIn(false);
+      }
+    },
+    [navigate, applyAuthResponse, postLoginPath, refreshSocketSession],
+  );
+
   const handleLogout = useCallback(async () => {
     try {
       const { logout_url } = await logout();
@@ -192,11 +225,15 @@ export function useAuth(options: UseAuthOptions = {}): UseAuthReturn {
     oidcButtonLabel,
     hideLocalAuth,
     oidcAutoRedirect,
+    signupEnabled,
+    signupRequiresInviteCode,
+    signupRequiresEmail,
     loginError,
     isLoggingIn,
     setIsAuthenticated,
     refreshAuth,
     handleLogin,
+    handleSignup,
     handleLogout,
   };
 }
