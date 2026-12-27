@@ -4,6 +4,8 @@ import type {
   AppConfig,
   LoginCredentials,
   SignupDetails,
+  PlexLoginStartResponse,
+  PlexLoginPollResponse,
   AuthResponse,
   ReleaseSource,
   ReleasesResponse,
@@ -52,6 +54,8 @@ const API = {
   config: `${API_BASE}/config`,
   login: `${API_BASE}/auth/login`,
   register: `${API_BASE}/auth/register`,
+  plexStart: `${API_BASE}/auth/plex/start`,
+  plexPoll: `${API_BASE}/auth/plex/poll`,
   logout: `${API_BASE}/auth/logout`,
   authCheck: `${API_BASE}/auth/check`,
   settings: `${API_BASE}/settings`,
@@ -761,6 +765,17 @@ export const register = async (details: SignupDetails): Promise<AuthResponse> =>
     method: 'POST',
     body: JSON.stringify(details),
   });
+};
+
+export const startPlexLogin = async (rememberMe: boolean): Promise<PlexLoginStartResponse> => {
+  return fetchJSON<PlexLoginStartResponse>(API.plexStart, {
+    method: 'POST',
+    body: JSON.stringify({ remember_me: rememberMe }),
+  });
+};
+
+export const pollPlexLogin = async (): Promise<PlexLoginPollResponse> => {
+  return fetchJSON<PlexLoginPollResponse>(API.plexPoll, { method: 'POST' });
 };
 
 export const logout = async (): Promise<AuthResponse> => {

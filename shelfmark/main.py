@@ -64,6 +64,7 @@ from shelfmark.core.download_recording import register_download_recording
 from shelfmark.core.logger import setup_logger
 from shelfmark.core.metadata_routes import register_metadata_routes
 from shelfmark.core.onboarding_routes import register_onboarding_routes
+from shelfmark.core.plex_auth_routes import register_plex_auth_routes
 from shelfmark.core.prefix_middleware import PrefixMiddleware
 from shelfmark.core.queue_routes import register_queue_routes
 from shelfmark.core.release_routes import register_release_routes
@@ -618,6 +619,13 @@ register_auth_routes(
     operational_errors=_OPERATIONAL_ERRORS,
 )
 register_signup_routes(
+    app,
+    get_user_db=lambda: user_db,
+    resolve_auth_mode=_resolve_auth_mode_for_routes,
+    get_client_ip=lambda: get_client_ip(),  # noqa: PLW0108
+    disable_local_auth=lambda: DISABLE_LOCAL_AUTH,
+)
+register_plex_auth_routes(
     app,
     get_user_db=lambda: user_db,
     resolve_auth_mode=_resolve_auth_mode_for_routes,

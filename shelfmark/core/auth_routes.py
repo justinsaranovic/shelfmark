@@ -15,6 +15,7 @@ from flask import jsonify, request, session
 from shelfmark.core.config import config as app_config
 from shelfmark.core.cwa_user_sync import connect_cwa_db, upsert_cwa_user
 from shelfmark.core.logger import setup_logger
+from shelfmark.core.plex_auth_routes import plex_login_status
 from shelfmark.core.session_auth import stamp_session_nonce
 from shelfmark.core.signup_routes import signup_status
 
@@ -435,6 +436,9 @@ def register_auth_routes(
             if not is_authenticated:
                 response_data.update(
                     signup_status(auth_mode, disable_local_auth=disable_local_auth())
+                )
+                response_data.update(
+                    plex_login_status(auth_mode, disable_local_auth=disable_local_auth())
                 )
 
             # Add custom OIDC button label and SSO enforcement flags if configured

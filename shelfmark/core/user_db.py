@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS users (
     auth_source   TEXT NOT NULL DEFAULT 'builtin',
     role          TEXT NOT NULL DEFAULT 'user',
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    session_nonce TEXT
+    session_nonce TEXT,
+    plex_id       TEXT
 );
 
 CREATE TABLE IF NOT EXISTS user_settings (
@@ -285,6 +286,7 @@ class UserDB:
                 self._migrate_download_history_retry_payload(conn)
                 self._migrate_download_history_downloads(conn)
                 self._migrate_download_history_download_identity(conn)
+                self._migrate_plex_id_column(conn)
                 conn.commit()
                 # WAL mode must be changed outside an open transaction.
                 conn.execute("PRAGMA journal_mode=WAL")
@@ -376,6 +378,17 @@ class UserDB:
         if "downloads" not in column_names:
             conn.execute("ALTER TABLE download_history ADD COLUMN downloads INTEGER")
 
+    def _migrate_plex_id_column(self, conn: sqlite3.Connection) -> None:
+        """Ensure users.plex_id exists, unique when set (the Plex account a user signs in with)."""
+        columns = conn.execute("PRAGMA table_info(users)").fetchall()
+        column_names = {str(col["name"]) for col in columns}
+        if "plex_id" not in column_names:
+            conn.execute("ALTER TABLE users ADD COLUMN plex_id TEXT")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_plex_id ON users(plex_id) "
+            "WHERE plex_id IS NOT NULL"
+        )
+
     def _migrate_download_history_download_identity(self, conn: sqlite3.Connection) -> None:
         """Ensure download_history.download_identity exists for checking local downloads."""
         columns = conn.execute("PRAGMA table_info(download_history)").fetchall()
@@ -392,8 +405,9 @@ class UserDB:
         oidc_subject: str | None = None,
         auth_source: str = "builtin",
         role: str = "user",
+        plex_id: str | None = None,
     ) -> dict[str, Any]:
-        """Create a new user. Raises ValueError if username or oidc_subject already exists."""
+        """Create a new user. Raises ValueError if username, oidc_subject or plex_id exists."""
         if auth_source not in self._VALID_AUTH_SOURCES:
             msg = f"Invalid auth_source: {auth_source}"
             raise ValueError(msg)
@@ -403,9 +417,9 @@ class UserDB:
                 cursor = conn.execute(
                     """INSERT INTO users (
                            username, email, display_name, password_hash, oidc_subject, auth_source,
-                           role, session_nonce
+                           role, session_nonce, plex_id
                        )
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         username,
                         email,
@@ -415,6 +429,7 @@ class UserDB:
                         auth_source,
                         role,
                         new_session_nonce(),
+                        plex_id,
                     ),
                 )
                 conn.commit()
@@ -436,8 +451,9 @@ class UserDB:
         user_id: int | None = None,
         username: str | None = None,
         oidc_subject: str | None = None,
+        plex_id: str | None = None,
     ) -> dict[str, Any] | None:
-        """Get a user by id, username, or oidc_subject. Returns None if not found."""
+        """Get a user by id, username, oidc_subject or plex_id. Returns None if not found."""
         conn = self._connect()
         try:
             if user_id is not None:
@@ -448,6 +464,8 @@ class UserDB:
                 row = conn.execute(
                     "SELECT * FROM users WHERE oidc_subject = ?", (oidc_subject,)
                 ).fetchone()
+            elif plex_id is not None:
+                row = conn.execute("SELECT * FROM users WHERE plex_id = ?", (plex_id,)).fetchone()
             else:
                 return None
             return dict(row) if row else None
@@ -497,6 +515,7 @@ class UserDB:
             "oidc_subject",
             "auth_source",
             "role",
+            "plex_id",
         }
     )
     _USER_UPDATE_STATEMENTS: ClassVar[dict[str, str]] = {
@@ -507,6 +526,7 @@ class UserDB:
         "oidc_subject": "UPDATE users SET oidc_subject = ? WHERE id = ?",
         "auth_source": "UPDATE users SET auth_source = ? WHERE id = ?",
         "role": "UPDATE users SET role = ? WHERE id = ?",
+        "plex_id": "UPDATE users SET plex_id = ? WHERE id = ?",
     }
 
     def update_user(self, user_id: int, **kwargs: object) -> None:

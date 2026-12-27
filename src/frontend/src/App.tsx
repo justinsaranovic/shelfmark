@@ -307,12 +307,14 @@ function App() {
     signupEnabled,
     signupRequiresInviteCode,
     signupRequiresEmail,
+    plexLoginEnabled,
     loginError,
     isLoggingIn,
     setIsAuthenticated,
     refreshAuth,
     handleLogin,
     handleSignup,
+    handlePlexLogin,
     handleLogout,
   } = useAuth({
     showToast,
@@ -3069,6 +3071,13 @@ function App() {
                         onSubmit: (details) => {
                           void handleSignup(details);
                         },
+                      }
+                    : null
+                }
+                onPlexLogin={
+                  plexLoginEnabled
+                    ? () => {
+                        void handlePlexLogin();
                       }
                     : null
                 }

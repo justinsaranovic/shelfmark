@@ -1003,6 +1003,8 @@ How long to keep completed/failed downloads in the queue display.
 | `SELF_SIGNUP_ENABLED` | Show a Create Account link on the login page so people can make their own account, with the User role. Needs an invite code, an email allowlist, or both below; with neither set nobody can sign up. For sign-in through an identity provider instead, use OIDC with Auto-Provision Users. | boolean | `false` |
 | `SELF_SIGNUP_INVITE_CODE` | Anyone signing up must enter this code. Share it with the people you invite, and change it to stop new sign-ups with the old one. | string (secret) | _none_ |
 | `SELF_SIGNUP_ALLOWED_EMAILS` | Only these email addresses may sign up; @example.com allows a whole domain. When set, an email address is required to sign up. Leave empty to allow any address (the invite code must then be set). | string (comma-separated) | _empty list_ |
+| `PLEX_LOGIN_ENABLED` | Show a Sign in with Plex button on the login page. Only Plex accounts that your Plex server is shared with (and the server's owner) can sign in; the first time, they get an account with the User role, or are linked to an existing account with the same email address. Needs the server ID below. | boolean | `false` |
+| `PLEX_LOGIN_SERVER_ID` | The machine identifier of your Plex server. Open http://<your-plex-server>:32400/identity and copy machineIdentifier. | string | _none_ |
 | `OIDC_DISCOVERY_URL` | OpenID Connect discovery endpoint URL. Usually ends with /.well-known/openid-configuration. | string | _none_ |
 | `OIDC_CLIENT_ID` | OAuth2 client ID from your identity provider. | string | _none_ |
 | `OIDC_CLIENT_SECRET` | OAuth2 client secret from your identity provider. | string (secret) | _none_ |
@@ -1100,6 +1102,24 @@ Only these email addresses may sign up; @example.com allows a whole domain. When
 
 - **Type:** string (comma-separated)
 - **Default:** _empty list_
+
+#### `PLEX_LOGIN_ENABLED`
+
+**Allow Sign In with Plex**
+
+Show a Sign in with Plex button on the login page. Only Plex accounts that your Plex server is shared with (and the server's owner) can sign in; the first time, they get an account with the User role, or are linked to an existing account with the same email address. Needs the server ID below.
+
+- **Type:** boolean
+- **Default:** `false`
+
+#### `PLEX_LOGIN_SERVER_ID`
+
+**Plex Server ID**
+
+The machine identifier of your Plex server. Open http://<your-plex-server>:32400/identity and copy machineIdentifier.
+
+- **Type:** string
+- **Default:** _none_
 
 #### `OIDC_DISCOVERY_URL`
 
