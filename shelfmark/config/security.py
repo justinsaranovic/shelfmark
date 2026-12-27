@@ -224,6 +224,30 @@ def security_settings() -> list[SettingsField]:
             ),
             default=[],
         ),
+        _auth_field(
+            CheckboxField,
+            "builtin",
+            key="PLEX_LOGIN_ENABLED",
+            label="Allow Sign In with Plex",
+            description=(
+                "Show a Sign in with Plex button on the login page. Only Plex accounts that "
+                "your Plex server is shared with (and the server's owner) can sign in; the "
+                "first time, they get an account with the User role, or are linked to an "
+                "existing account with the same email address. Needs the server ID below."
+            ),
+            default=False,
+        ),
+        _auth_field(
+            TextField,
+            "builtin",
+            key="PLEX_LOGIN_SERVER_ID",
+            label="Plex Server ID",
+            description=(
+                "The machine identifier of your Plex server. Open "
+                "http://<your-plex-server>:32400/identity and copy machineIdentifier."
+            ),
+            placeholder="e.g. 4f1c0d6e9a2b...",
+        ),
     ]
 
     fields.append(

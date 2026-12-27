@@ -379,6 +379,15 @@ export interface AuthResponse {
   signup_enabled?: boolean;
   signup_requires_invite_code?: boolean;
   signup_requires_email?: boolean;
+  plex_login_enabled?: boolean;
+}
+
+export interface PlexLoginStartResponse {
+  auth_url: string;
+}
+
+export interface PlexLoginPollResponse {
+  status: 'pending' | 'signed_in';
 }
 
 export interface SignupDetails {

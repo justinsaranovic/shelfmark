@@ -20,6 +20,7 @@ interface LoginPageProps {
   hideLocalAuth?: boolean;
   oidcAutoRedirect?: boolean;
   signup?: LoginPageSignup | null;
+  onPlexLogin?: (() => void) | null;
 }
 
 export const LoginPage = ({
@@ -31,6 +32,7 @@ export const LoginPage = ({
   hideLocalAuth,
   oidcAutoRedirect,
   signup = null,
+  onPlexLogin = null,
 }: LoginPageProps) => {
   const logoUrl = withBasePath('/logo.png');
   // Navigating away cancels a logo that is still loading, and Firefox then shows
@@ -87,6 +89,29 @@ export const LoginPage = ({
                 hideLocalAuth={hideLocalAuth}
                 oidcAutoRedirect={oidcAutoRedirect && logoSettled}
               />
+              {onPlexLogin && (
+                <>
+                  <div className="mt-5 mb-4 flex items-center">
+                    <div
+                      className="flex-1 border-t"
+                      style={{ borderColor: 'var(--border-color)' }}
+                    />
+                    <span className="px-3 text-sm opacity-60">or</span>
+                    <div
+                      className="flex-1 border-t"
+                      style={{ borderColor: 'var(--border-color)' }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onPlexLogin}
+                    disabled={isLoading}
+                    className="block w-full rounded-lg bg-[#e5a00d] px-4 py-2.5 text-center font-medium text-black transition-colors hover:bg-[#cc8e0b] disabled:opacity-50"
+                  >
+                    Sign in with Plex
+                  </button>
+                </>
+              )}
               {signup && (
                 <p className="mt-4 text-center text-sm">
                   <span className="opacity-60">New here? </span>
